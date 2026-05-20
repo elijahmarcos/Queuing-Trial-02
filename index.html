@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library Ticket Queue</title>
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --accent: #3b82f6;
+            --success: #10b981;
+            --dark: #1f2937;
+            --light: #f3f4f6;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--light);
+            margin: 0;
+            padding: 15px;
+            color: var(--dark);
+        }
+        .container {
+            max-width: 500px;
+            margin: 20px auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        h1, h2, h3 { text-align: center; color: var(--primary); margin-top: 0; }
+        
+        /* Input & Button Styling */
+        input[type="text"] {
+            width: 100%;
+            padding: 14px;
+            margin: 15px 0;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 16px;
+            outline: none;
+        }
+        input[type="text"]:focus { border-color: var(--accent); }
+        button {
+            width: 100%;
+            background-color: var(--accent);
+            color: white;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        
+        /* Layout views */
+        .view { display: none; }
+        .active-view { display: block; }
+        .admin-toggle {
+            background: #9ca3af;
+            font-size: 12px;
+            padding: 6px;
+            margin-bottom: 20px;
+            width: auto;
+            display: block;
+            margin-left: auto;
+        }
+
+        /* Ticket display */
+        .ticket-box {
+            text-align: center;
+            background: #eff6ff;
+            border: 2px dashed var(--accent);
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+        .ticket-number {
+            font-size: 48px;
+            font-weight: bold;
+            color: var(--primary);
+            margin: 10px 0;
+        }
+
+        /* Dashboard lists */
+        .btn-call { background-color: var(--success); font-size: 20px; padding: 18px; margin-bottom: 20px;}
+        .queue-list { list-style: none; padding: 0; }
+        .queue-item {
+            background: #fff;
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #e5e7eb;
+            border-left: 5px solid var(--accent);
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .queue-item .num { font-weight: bold; color: var(--primary); font-size: 18px; }
+
+        /* Full screen overlay alert */
+        .overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(16, 185, 129, 0.98);
+            color: white;
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .overlay h1 { color: white; font-size: 50px; margin-bottom: 10px; }
+        .overlay p { font-size: 22px; margin-bottom: 30px; }
+        .btn-dismiss { background: white; color: var(--success); width: auto; padding: 12px 40px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Secret/Hidden switch button for the librarian -->
+    <button class="admin-toggle" onclick="toggleView()">⚙️ Librarian Dashboard</button>
+
+    <!-- 1. STUDENT REGISTRATION VIEW -->
+    <div id="studentRegisterView" class="view active-view">
+        <h1>📚 Library Queue</h1>
+        <p style="text-align:center; color:#6b7280;">Welcome! Enter your name to get a queue number.</p>
+        <input type="text" id="studentName" placeholder="Enter Full Name" required>
+        <button onclick="joinQueue()">Get Ticket Number</button>
+    </div>
+
+    <!-- 2. STUDENT WAITING VIEW -->
+    <div id="studentWaitView" class="view">
+        <h1>🎟️ Your Queue Ticket</h1>
+        <div class="ticket-box">
+            <div>Your Number</div>
+            <div id="myTicketNumber" class="ticket-number">#000</div>
+            <div>Name: <span id="myTicketName" style="font-weight:600;"></span></div>
+        </div>
+        <h3 style="color: #4b5563;">Current Position: <span id="myPosition">--</span></h3>
+        <p style="text-align:center; color: #6b7280; font-size: 14px;">Please hold onto this screen. Your phone will beep and flash when the librarian calls your number.</p>
+    </div>
+
+    <!-- 3. LIBRARIAN DASHBOARD VIEW -->
+    <div id="librarianView" class="view">
+        <h1>🛠️ Librarian Desk</h1>
+        <button class="btn-call" onclick="callNext()">🔔 CALL NEXT TICKET</button>
+        
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px; font-weight:600;">
+            <span>Waiting: <span id="queueCount">0</span></span>
+            <span>Next Ticket: <span id="nextTicket">None</span></span>
+        </div>
+        <hr style="border: 0; border-top: 1px solid #e5e7eb;">
+        <ul id="queueList" class="queue-list"></ul>
+    </div>
+</div>
+
+<!-- STUDENT TURN ALERT SCREEN -->
+<div id="notificationOverlay" class="overlay">
+    <h1>YOUR TURN! 🔔</h1>
+    <div id="calledTicketDisplay" style="font-size: 70px; font-weight: bold; margin: 20px 0;">#000</div>
+    <p>Please head over to the librarian's desk now.</p>
+    <button class="btn-dismiss" onclick="dismissNotification()">Done / Finished</button>
+</div>
+
+<script>
+    // State management using LocalStorage to keep numbers consistent
+    let queue = JSON.parse(localStorage.getItem('lib_queue_list')) || [];
+    let nextTicketSequence = parseInt(localStorage.getItem('lib_queue_seq')) || 1;
+    let mySavedId = sessionStorage.getItem('student_queue_id') || null;
+
+    // Cross-tab real-time sync channel
+    const channel = new BroadcastChannel('library_system_channel');
+
+    channel.onmessage = (event) => {
+        if (event.data.type === 'SYNC_ALL') {
+            queue = event.data.queue;
+            nextTicketSequence = event.data.sequence;
+            updateUI();
+        } else if (event.data.type === 'CALL_TARGET' && event.data.id === mySavedId) {
+            triggerNotification(event.data.ticketNum);
+        }
+    };
+
+    function syncState() {
+        localStorage.setItem('lib_queue_list', JSON.stringify(queue));
+        localStorage.setItem('lib_queue_seq', nextTicketSequence.toString());
+        channel.postMessage({ type: 'SYNC_ALL', queue: queue, sequence: nextTicketSequence });
+        updateUI();
+    }
+
+    function toggleView() {
+        const isLib = document.getElementById('librarianView').classList.toggle('active-view');
+        document.getElementById('studentRegisterView').classList.remove('active-view');
+        document.getElementById('studentWaitView').classList.remove('active-view');
+        
+        if (!isLib) {
+            routeStudentView();
+        }
+        updateUI();
+    }
+
+    // Determine if student is already in queue or needs to register
+    function routeStudentView() {
+        if (mySavedId && queue.some(s => s.id === mySavedId)) {
+            document.getElementById('studentRegisterView').classList.remove('active-view');
+            document.getElementById('studentWaitView').classList.add('active-view');
+        } else {
+            document.getElementById('studentRegisterView').classList.add('active-view');
+            document.getElementById('studentWaitView').classList.remove('active-view');
+        }
+    }
+
+    // Formatting utility for ticket numbers (e.g., 5 -> #005)
+    function formatTicketNum(num) {
+        return '#' + String(num).padStart(3, '0');
+    }
+
+    // --- STUDENT LOGIC ---
+    function joinQueue() {
+        const nameInput = document.getElementById('studentName');
+        if (!nameInput.value.trim()) return alert('Please enter your name');
+
+        mySavedId = 's_' + Date.now();
+        sessionStorage.setItem('student_queue_id', mySavedId);
+
+        const ticketString = formatTicketNum(nextTicketSequence);
+        
+        const newStudent = {
+            id: mySavedId,
+            name: nameInput.value.trim(),
+            ticket: ticketString
+        };
+
+        queue.push(newStudent);
+        nextTicketSequence++;
+        
+        syncState();
+        routeStudentView();
+    }
+
+    function triggerNotification(ticketNum) {
+        document.getElementById('calledTicketDisplay').innerText = ticketNum;
+        document.getElementById('notificationOverlay').style.display = 'flex';
+        
+        // Sound notification Beep
+        try {
+            const context = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = context.createOscillator();
+            const gain = context.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(587.33, context.currentTime); // D5 note
+            osc.connect(gain);
+            gain.connect(context.destination);
+            osc.start();
+            // Dual beep
+            osc.stop(context.currentTime + 0.2);
+            setTimeout(() => {
+                const osc2 = context.createOscillator();
+                osc2.frequency.setValueAtTime(880, context.currentTime); // A5 note
+                osc2.connect(context.destination);
+                osc2.start();
+                osc2.stop(context.currentTime + 0.3);
+            }, 250);
+        } catch(e) { console.log("Audio couldn't play context restriction"); }
+    }
+
+    function dismissNotification() {
+        document.getElementById('notificationOverlay').style.display = 'none';
+        sessionStorage.removeItem('student_queue_id');
+        mySavedId = null;
+        document.getElementById('studentName').value = '';
+        routeStudentView();
+    }
+
+    // --- LIBRARIAN LOGIC ---
+    function callNext() {
+        if (queue.length === 0) return alert('No students are currently in the queue.');
+
+        const currentStudent = queue.shift();
+        
+        // Signal the specific student browser tab
+        channel.postMessage({ 
+            type: 'CALL_TARGET', 
+            id: currentStudent.id, 
+            ticketNum: currentStudent.ticket 
+        });
+
+        syncState();
+    }
+
+    // --- GLOBAL UI REFRESH ---
+    function updateUI() {
+        // Update Student Wait View updates if they exist
+        if (mySavedId) {
+            const index = queue.findIndex(s => s.id === mySavedId);
+            const studentData = queue.find(s => s.id === mySavedId);
+            if (studentData) {
+                document.getElementById('myTicketNumber').innerText = studentData.ticket;
+                document.getElementById('myTicketName').innerText = studentData.name;
+                document.getElementById('myPosition').innerText = index + 1;
+            }
+        }
+
+        // Update Librarian View Data
+        const listElement = document.getElementById('queueList');
+        listElement.innerHTML = '';
+        document.getElementById('queueCount').innerText = queue.length;
+        document.getElementById('nextTicket').innerText = queue.length > 0 ? queue[0].ticket : 'None';
+
+        queue.forEach((student) => {
+            const li = document.createElement('li');
+            li.className = 'queue-item';
+            li.innerHTML = `
+                <span class="num">${student.ticket}</span>
+                <span>${student.name}</span>
+            `;
+            listElement.appendChild(li);
+        });
+    }
+
+    // App Initialization
+    routeStudentView();
+    updateUI();
+</script>
+</body>
+</html>
